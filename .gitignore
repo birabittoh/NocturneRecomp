@@ -94,6 +94,8 @@ CLAUDE.md
 /android/.gradle/
 /android/app/build/
 /android/app/jniLibs/
+# Discord Social SDK (Developer Portal download, not ours to commit).
+/android/app/libs/
 /android/app/assets/
 /android/build/
 /android/local.properties

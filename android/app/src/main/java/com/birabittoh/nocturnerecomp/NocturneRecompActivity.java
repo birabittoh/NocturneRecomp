@@ -1,5 +1,6 @@
 package com.birabittoh.nocturnerecomp;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -206,6 +207,7 @@ public class NocturneRecompActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        initDiscord(this);
         super.onCreate(savedInstanceState);
         runningDriver = selectedDriver();
     }
@@ -523,4 +525,22 @@ public class NocturneRecompActivity extends SDLActivity {
     private native void nativeDocumentCancelled();
     private native void nativeGpuDriverDialogClosed();
     private native void nativeCloseGame();
+
+    /**
+     * Discord's Social SDK (Rich Presence, src/platform/discord_social_sdk.cpp)
+     * reaches the Discord app through this activity, and has to have it before
+     * the game creates its client. The SDK is only in builds given its .aar
+     * (app/build.gradle.kts), hence the reflection.
+     */
+    private static void initDiscord(Activity activity) {
+        try {
+            Class.forName("com.discord.socialsdk.DiscordSocialSdkInit")
+                .getMethod("setEngineActivity", Activity.class)
+                .invoke(null, activity);
+        } catch (ClassNotFoundException e) {
+            // A build without the SDK: no Discord activity.
+        } catch (Throwable t) {
+            Log.w(TAG, "Discord Social SDK init failed", t);
+        }
+    }
 }

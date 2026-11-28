@@ -6,9 +6,6 @@
 #include <unordered_map>
 
 #include <rex/platform.h>
-#if REX_PLATFORM_WIN32 || REX_PLATFORM_GNU_LINUX
-#include <rex/discord_rpc.h>
-#endif
 #include <rex/memory/utils.h>
 #include <rex/runtime.h>
 #include <rex/system/kernel_state.h>
@@ -16,6 +13,7 @@
 #include <rex/system/xmemory.h>
 
 #include "core/game_state.h"
+#include "discord_social_sdk.h"
 
 namespace nocturne {
 
@@ -155,12 +153,11 @@ std::string RoomCodeToName(const std::string& code) {
 void RoomPresence::Bind(rex::system::KernelState* kernel_state, rex::Runtime* runtime) {
   kernel_state_ = kernel_state;
 
-  // The SDK only builds its Discord client on Windows and Linux.
-#if REX_PLATFORM_WIN32 || REX_PLATFORM_GNU_LINUX
+#if NOCTURNE_DISCORD_RPC
   rex::discord_rpc::Presence initial;
+  // No image key: the application has no art assets, and Discord falls back
+  // to its icon only when none is given (the Social SDK shows a blank one).
   initial.details_ = "Exploring Dracula's Castle";
-  initial.large_image_key_ = "icon";
-  initial.large_image_text_ = "NocturneRecomp";
   rex::discord_rpc::Start(kDiscordClientId, initial);
 
   runtime->mod_registry()->RegisterTick([this] { Tick(); });
@@ -170,7 +167,7 @@ void RoomPresence::Bind(rex::system::KernelState* kernel_state, rex::Runtime* ru
 }
 
 void RoomPresence::Tick() {
-#if REX_PLATFORM_WIN32 || REX_PLATFORM_GNU_LINUX
+#if NOCTURNE_DISCORD_RPC
   if (!kernel_state_ || !kernel_state_->memory()) {
     return;
   }

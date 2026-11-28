@@ -18,11 +18,10 @@
 
 #include <rex/cvar.h>
 #include <rex/platform.h>
-#if REX_PLATFORM_WIN32 || REX_PLATFORM_GNU_LINUX
-#include <rex/discord_rpc.h>
-#endif
 #include <rex/input/input_system.h>
 #include <rex/rex_app.h>
+
+#include "discord_social_sdk.h"
 #include <rex/runtime.h>
 #include <rex/version.h>
 #include <rex/ui/imgui_drawer.h>
@@ -624,7 +623,7 @@ class NocturnerecompApp : public rex::ReXApp {
     nocturne::MarkRendererStarted();
 #endif
 
-#if REX_PLATFORM_WIN32 || REX_PLATFORM_GNU_LINUX
+#if NOCTURNE_DISCORD_RPC
     rex::discord_rpc::Stop();
 #endif
     nocturne::ReleaseHostTimerResolution();

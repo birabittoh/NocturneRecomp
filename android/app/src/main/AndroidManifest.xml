@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Mod catalog, mod downloads and release updates -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Self-update hands the downloaded APK to the system installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Discord's Social SDK (Rich Presence only, when the build has it) asks
+         for these for its voice chat, which the game does not use. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
     <!-- Game assets live on shared storage until we have a proper asset-import flow -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
@@ -83,6 +88,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- The Social SDK's sign-in activity and voice call service: unused,
+             Rich Presence needs no sign-in. -->
+        <activity android:name="com.discord.socialsdk.AuthenticationActivity" tools:node="remove" />
+        <service android:name="com.discord.socialsdk.ForegroundService" tools:node="remove" />
 
     </application>
 

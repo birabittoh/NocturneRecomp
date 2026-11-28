@@ -22,6 +22,12 @@ env:
   ASSETS_REPO: ${{ vars.ASSETS_REPO }}
   ASSET_PATH: default.xex
   ASSET_CACHE_KEY: codegen-assets-v3
+  # Discord's Social SDK for Android Rich Presence (from the Developer Portal;
+  # not ours to commit): an asset of a release of the private assets repo.
+  # Without it the APK has no Discord activity.
+  DISCORD_SDK_RELEASE: discord-social-sdk
+  DISCORD_SDK_AAR: discord_partner_sdk.aar
+  DISCORD_SDK_SHA1: afda182472218faf9f15a6a3417a9b7a3bcfa02c
 
 jobs:
   build:
@@ -220,6 +226,33 @@ jobs:
           sdk/${{ matrix.sdk_dir || matrix.platform }}/bin/rexglue codegen nocturnerecomp_manifest.toml
           sed -i 's/^sdk_version = .*/sdk_version = ""/' nocturnerecomp_manifest.toml
 
+      - name: Fetch the Discord Social SDK (Android)
+        if: matrix.platform == 'android-arm64'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+        run: |
+          mkdir -p android/app/libs
+          for attempt in 1 2 3; do
+            if gh release download "$DISCORD_SDK_RELEASE" \
+                --repo "$ASSETS_REPO" --pattern "$DISCORD_SDK_AAR" \
+                --dir android/app/libs --clobber; then
+              break
+            fi
+            sleep $((attempt * 15))
+          done
+          aar="android/app/libs/$DISCORD_SDK_AAR"
+          if [ ! -f "$aar" ]; then
+            echo "::warning::$DISCORD_SDK_AAR not in the assets release: building without Discord Rich Presence"
+            exit 0
+          fi
+          digest="$(sha1sum "$aar" | cut -d' ' -f1)"
+          if [ "$digest" != "$DISCORD_SDK_SHA1" ]; then
+            echo "$aar has SHA-1 $digest, expected $DISCORD_SDK_SHA1"
+            exit 1
+          fi
+          echo "DISCORD_SOCIAL_SDK_AAR=$PWD/$aar" >> "$GITHUB_ENV"
+
       - name: CMake configure (Android)
         if: matrix.platform == 'android-arm64'
         shell: bash
@@ -230,7 +263,8 @@ jobs:
             -DCMAKE_ANDROID_NDK="$ANDROID_NDK_HOME" \
             -DCMAKE_PREFIX_PATH=sdk/${{ matrix.target_sdk_dir }} \
             -DCMAKE_FIND_ROOT_PATH="$PWD/sdk/${{ matrix.target_sdk_dir }}" \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            "-DNOCTURNE_DISCORD_SOCIAL_SDK_AAR=${DISCORD_SOCIAL_SDK_AAR:-}"
 
       - name: CMake build (Android)
         if: matrix.platform == 'android-arm64'

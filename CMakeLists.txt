@@ -409,6 +409,7 @@ set(NOCTURNERECOMP_SOURCES
     src/installer/releases_screen.cpp
     src/installer/saves_screen.cpp
     src/installer/xbla_package.cpp
+    src/platform/discord_social_sdk.cpp
     src/platform/document_picker.cpp
     src/platform/host_menu.cpp
     src/platform/touch_controls_overlay.cpp
@@ -489,6 +490,35 @@ if(ANDROID)
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
     target_link_libraries(nocturnerecomp PRIVATE adrenotools)
     add_dependencies(nocturnerecomp main_hook file_redirect_hook gsl_alloc_hook hook_impl)
+endif()
+
+# Discord Rich Presence on Android (src/platform/discord_social_sdk.h): the
+# desktop builds use the SDK's IPC client, Android needs Discord's Social SDK.
+# Point NOCTURNE_DISCORD_SOCIAL_SDK_AAR at its discord_partner_sdk.aar
+# (DiscordSocialSdk-<version>.zip, lib/release/), the same file the Gradle
+# build packages. Empty: no Discord activity on Android.
+set(NOCTURNE_DISCORD_SOCIAL_SDK_AAR "" CACHE FILEPATH
+    "Discord Social SDK discord_partner_sdk.aar (Android Rich Presence)")
+if(ANDROID AND NOT NOCTURNE_DISCORD_SOCIAL_SDK_AAR AND EXISTS "${CMAKE_SOURCE_DIR}/android/app/libs/discord_partner_sdk.aar")
+    set(NOCTURNE_DISCORD_SOCIAL_SDK_AAR "${CMAKE_SOURCE_DIR}/android/app/libs/discord_partner_sdk.aar")
+endif()
+if(ANDROID AND NOCTURNE_DISCORD_SOCIAL_SDK_AAR)
+    if(NOT EXISTS "${NOCTURNE_DISCORD_SOCIAL_SDK_AAR}")
+        message(FATAL_ERROR "NOCTURNE_DISCORD_SOCIAL_SDK_AAR not found: ${NOCTURNE_DISCORD_SOCIAL_SDK_AAR}")
+    endif()
+    set(_discord_dir "${CMAKE_BINARY_DIR}/discord_social_sdk")
+    set(_discord_abi "${CMAKE_ANDROID_ARCH_ABI}")
+    file(ARCHIVE_EXTRACT INPUT "${NOCTURNE_DISCORD_SOCIAL_SDK_AAR}"
+         DESTINATION "${_discord_dir}"
+         PATTERNS "prefab/modules/discord_partner_sdk/include/*"
+                  "jni/${_discord_abi}/*")
+    add_library(discord_partner_sdk SHARED IMPORTED)
+    set_target_properties(discord_partner_sdk PROPERTIES
+        IMPORTED_LOCATION "${_discord_dir}/jni/${_discord_abi}/libdiscord_partner_sdk.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${_discord_dir}/prefab/modules/discord_partner_sdk/include")
+    target_link_libraries(nocturnerecomp PRIVATE discord_partner_sdk)
+    target_compile_definitions(nocturnerecomp PRIVATE NOCTURNE_DISCORD_SOCIAL_SDK=1)
+    message(STATUS "nocturnerecomp: Discord Social SDK from ${NOCTURNE_DISCORD_SOCIAL_SDK_AAR}")
 endif()
 target_include_directories(nocturnerecomp PRIVATE src src/gpu src/installer src/platform ext/KryptonRecomp)
 
