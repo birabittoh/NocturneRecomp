@@ -100,7 +100,12 @@ jobs:
 
       - name: Install LLVM, CMake, Ninja (Windows)
         if: matrix.platform == 'win-amd64'
-        run: choco install llvm cmake ninja -y
+        # The runner image preinstalls an older LLVM, which `install` leaves alone,
+        # but the VS 18 STL refuses anything older than Clang 22.
+        run: |
+          choco upgrade llvm --version=22.1.0 --allow-downgrade -y
+          choco install cmake ninja -y
+          clang --version
 
       - name: Install Android NDK
         if: matrix.platform == 'android-arm64'
