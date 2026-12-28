@@ -128,9 +128,10 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Set up sccache
-        uses: hendrikmuhs/ccache-action@v1.2.22
+        uses: hendrikmuhs/ccache-action@v1.2.28
         with:
           variant: sccache
+          install: ${{ matrix.platform == 'mac-amd64' && 'binary' || 'detect' }}
           key: ${{ matrix.platform }}
 
       # download-sdk.py authenticates its GitHub API calls with this token so
