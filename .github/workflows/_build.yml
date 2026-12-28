@@ -150,17 +150,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/download-sdk.py sdk/${{ matrix.target_sdk_dir }} --pinned --platform ${{ matrix.target_sdk_dir }}
 
-      # Ninja re-invokes codegen using the SDK CMAKE_PREFIX_PATH points at,
-      # which here is the Android target SDK's ARM64 rexglue, built for the
-      # device. rexglue is build-only tooling, so swap in the host binary
-      # here. Its librexruntime.so dependency comes from LD_LIBRARY_PATH on
-      # the build step below, keeping the target SDK's own arm64 runtime
-      # libraries in place.
-      - name: Use host rexglue for codegen in the Android target SDK
-        if: matrix.target_sdk_dir
-        shell: bash
-        run: cp sdk/${{ matrix.sdk_dir || matrix.platform }}/bin/rexglue sdk/${{ matrix.target_sdk_dir }}/bin/rexglue
-
       - name: Install Python build dependencies
         shell: bash
         run: python -m pip install --disable-pip-version-check cryptography Pillow numpy
@@ -222,15 +211,6 @@ jobs:
           NOCTURNE_VERSION_NAME: ${{ inputs.tag }}
         run: python scripts/build.py --release --sdk-dir sdk/${{ matrix.sdk_dir || matrix.platform }}
 
-      # Android: codegen runs on the host SDK, then cross-compile with NDK
-      # against the Android target SDK.
-      - name: Run codegen (Android)
-        if: matrix.platform == 'android-arm64'
-        shell: bash
-        run: |
-          sdk/${{ matrix.sdk_dir || matrix.platform }}/bin/rexglue codegen nocturnerecomp_manifest.toml
-          sed -i 's/^sdk_version = .*/sdk_version = ""/' nocturnerecomp_manifest.toml
-
       - name: Fetch the Discord Social SDK (Android)
         if: matrix.platform == 'android-arm64'
         shell: bash
@@ -256,29 +236,15 @@ jobs:
             echo "$aar has SHA-1 $digest, expected $DISCORD_SDK_SHA1"
             exit 1
           fi
-          echo "DISCORD_SOCIAL_SDK_AAR=$PWD/$aar" >> "$GITHUB_ENV"
 
-      - name: CMake configure (Android)
+      # Codegen runs on the host SDK, then the NDK cross-compiles against the
+      # Android target SDK and the libraries are staged for Gradle.
+      - name: Build (Android)
         if: matrix.platform == 'android-arm64'
         shell: bash
         env:
           NOCTURNE_VERSION_NAME: ${{ inputs.tag }}
-        run: |
-          cmake --preset android-arm64-release \
-            -DCMAKE_ANDROID_NDK="$ANDROID_NDK_HOME" \
-            -DCMAKE_PREFIX_PATH=sdk/${{ matrix.target_sdk_dir }} \
-            -DCMAKE_FIND_ROOT_PATH="$PWD/sdk/${{ matrix.target_sdk_dir }}" \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
-            "-DNOCTURNE_DISCORD_SOCIAL_SDK_AAR=${DISCORD_SOCIAL_SDK_AAR:-}"
-
-      - name: CMake build (Android)
-        if: matrix.platform == 'android-arm64'
-        shell: bash
-        # Lets the host rexglue swapped into the target SDK's bin/ (see step
-        # above) find its librexruntime.so, without a copy near the arm64 one.
-        env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/sdk/${{ matrix.sdk_dir || matrix.platform }}/bin:${{ github.workspace }}/sdk/${{ matrix.sdk_dir || matrix.platform }}/lib
-        run: cmake --build --preset android-arm64-release --parallel $(nproc)
+        run: python scripts/build.py --android --release --strict-codegen --sdk-dir sdk/${{ matrix.sdk_dir }} --android-sdk-dir sdk/${{ matrix.target_sdk_dir }}
 
       - name: sccache stats
         if: always()
@@ -353,33 +319,8 @@ jobs:
             name="nocturnerecomp-${{ inputs.tag }}-${{ matrix.platform }}"
           fi
 
-          BUILD_DIR="$PWD/out/build/android-arm64-release"
-          JNI_DIR="$PWD/android/app/jniLibs/arm64-v8a"
-          mkdir -p "$JNI_DIR"
-
-          # Stage the project's own shared library.
-          cp -v "$BUILD_DIR/libnocturnerecomp.so" "$JNI_DIR/"
-          # libadrenotools' hooks, loaded by name from nativeLibraryDir.
-          cp -v "$BUILD_DIR"/lib{main_hook,file_redirect_hook,gsl_alloc_hook,hook_impl}.so "$JNI_DIR/"
-
-          # Stage SDK runtime libraries (release variants only).
-          for lib in sdk/${{ matrix.target_sdk_dir }}/lib/*.so; do
-            base=$(basename "$lib")
-            # Skip debug ("d") and relwithdebinfo ("rd") variants.
-            case "$base" in
-              *rd.so) continue ;;
-              *d.so)  continue ;;
-            esac
-            # Skip DXC — build-time shader compiler, not a runtime dependency.
-            # Skip GPU plugins: the native renderer is the only one.
-            case "$base" in
-              libdxcompiler*|libdxil*|librexgpu-*) continue ;;
-            esac
-            cp -v "$lib" "$JNI_DIR/"
-          done
-
           echo "=== Staged jniLibs ==="
-          ls -lh "$JNI_DIR/"
+          ls -lh android/app/jniLibs/arm64-v8a/
 
           # Signed with the sideload key when the keystore was restored above,
           # otherwise debug-signed.

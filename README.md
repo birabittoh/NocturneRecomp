@@ -155,8 +155,16 @@ python scripts/build.py
 
 Without `--release` the script builds RelWithDebInfo. `--package` builds the
 release archive for the host platform; macOS `.dmg` files come from
-`scripts/package-mac.py` and the Android APK from the Gradle project in
-`android/` (see `.github/workflows/_build.yml` for the exact steps).
+`scripts/package-mac.py`.
+
+For Android, set `ANDROID_NDK_HOME` and add `--android`, then package the APK
+with Gradle:
+
+```bash
+python scripts/build.py --android --release
+python scripts/gen-android-icon.py
+cd android && gradle assembleRelease
+```
 
 ## Credits
 
